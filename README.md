@@ -92,6 +92,11 @@ To release a new version:
 3. Commit, then tag the commit: `git tag -a vX.Y.Z -m "<the version's notes>"`.
 4. Push the commit and the tag: `git push && git push origin vX.Y.Z`.
 
+## Support
+
+If this project is useful to you, you can support its development through
+[GitHub Sponsors](https://github.com/sponsors/derblondehans).
+
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
