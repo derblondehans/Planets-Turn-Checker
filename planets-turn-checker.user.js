@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         planets.nu Turn Checker
 // @namespace    planets-turn-checker
-// @version      0.2.1
+// @version      0.2.2
 // @description  Checks your planets.nu turn for common manual mistakes. Nothing is changed or sent to the game.
 // @license      Apache-2.0
 // @match        https://planets.nu/*
@@ -34,6 +34,7 @@
     const CLONE_FC = /^cln$/i;
     const MAKE_TORPEDOES_FC = /^mkt$/i;
     const HULL_MERLIN = 105; // Merlin Class Alchemy Ship: turns supplies into minerals
+    const HULL_NEUTRONIC_REFINERY = 104; // Neutronic Refinery Ship: turns supplies and minerals into fuel
     const ALCHEMY_FC = /^(alm|ald|alt)$/i; // Merlin makes only molybdenum / duranium / tritanium
     const FOREIGN_BASE_FC =["mkt", "lfm", "HYP"]; // exact spelling, case-sensitive
 
@@ -370,10 +371,15 @@
         // S5: cargo on board, standing at an own planet, not moving.
         // Cargo the ship works with on board is not counted: supplies on a
         // Merlin (alchemy), and minerals and MC on a torpedo ship with mkt.
+        // A Neutronic Refinery whose supplies equal its minerals
+        // (Dur + Tri + Mol) is loaded for refining and not listed at all.
         S5(ship) {
             if (isMoving(ship) || game.isTowed(ship)) return null;
             const planet = game.ownPlanetAt(ship.x, ship.y);
             if (!planet) return null;
+            if (ship.hullid === HULL_NEUTRONIC_REFINERY && ship.supplies > 0 &&
+                ship.supplies === (ship.duranium || 0) + (ship.tritanium || 0) + (ship.molybdenum || 0))
+                return null;
             const counted = { ...ship };
             if (ship.hullid === HULL_MERLIN) counted.supplies = 0;
             if (buildsTorpedoes(ship))

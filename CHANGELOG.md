@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-02
+
+### Changed
+
+- S5 no longer lists a Neutronic Refinery Ship whose supplies equal the sum of
+  its duranium, tritanium and molybdenum: it is loaded for refining.
+
 ## [0.2.1] - 2026-11-22
 
 ### Changed
@@ -39,5 +46,6 @@ Never published on its own; its changes are part of 0.2.0.
 - Settings: each check on or off, thresholds, stored in `localStorage`.
 - Compatibility check of the planets.nu client parts the script uses.
 
+[0.2.2]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/derblondehans/Planets-Turn-Checker/releases/tag/v0.2.0
