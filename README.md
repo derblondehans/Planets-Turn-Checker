@@ -24,6 +24,10 @@ the bar (Minefields 0.7.0, MS calc 0.4.0, Check turn 0.4.0, Turn tasks 0.2.0 or
 later). An older version still puts its button at a fixed position and may
 cover another one.
 
+Only one of their panels is open at a time: opening one closes the others
+(from Minefields 0.8.0, MS calc 0.5.0, Check turn 0.5.0 and Turn tasks 0.3.0
+on).
+
 ## Use
 
 Press **Check turn**. The panel lists the findings in two groups:
