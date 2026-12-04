@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- Planet check P6 (hint): a planet captured from another player still has the
+  friendly code it had when it was taken over. Listed every turn until the code
+  is changed. The script now also records which planets other players own.
+
 ## [0.2.2] - 2026-12-02
 
 ### Changed
@@ -46,6 +54,7 @@ Never published on its own; its changes are part of 0.2.0.
 - Settings: each check on or off, thresholds, stored in `localStorage`.
 - Compatibility check of the planets.nu client parts the script uses.
 
+[0.3.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/derblondehans/Planets-Turn-Checker/releases/tag/v0.2.0

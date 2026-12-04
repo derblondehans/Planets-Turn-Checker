@@ -54,6 +54,7 @@ when there are errors*). Un-marking a turn as ready is never checked.
 | P2 | Error | Native happiness falls this turn and ends below the threshold (default 40). |
 | P3 | Hint | Natives pay 0% tax although their happiness is at the threshold (default 100) or above. Amorphous natives and planets with native auto-tax are skipped. |
 | P5 | Error | A planet has the friendly code `bum` or `dmp` (any case) and had the same code in the previous turn. |
+| P6 | Hint | A planet you captured from another player still has the friendly code it had when you took it over (exact spelling). The former owner knows that code. Listed every turn until you change the code. |
 | B1 | Error | A ship has the friendly code `cln` (any case) at an own starbase, and the planet lacks the duranium, tritanium or molybdenum to clone it. |
 
 Happiness changes use the client's own formulas (`colonistTaxChange`,
@@ -68,6 +69,17 @@ first sees a turn and again whenever the map is redrawn. Only the last 3 turns
 are kept. P5 can only warn if the script ran in the previous turn, or when you
 first opened the current turn. If you installed the script during a turn in
 which you had already set the code, P5 may warn one turn early.
+
+### How P6 knows a planet was captured
+
+The game does not say which planets are new. The script therefore also stores,
+per game and turn, which planets other players own, as far as you know them. A
+planet that is yours now and belonged to another player in the previous turn
+was captured. When the script first sees that turn, it stores the planet's
+friendly code. P6 lists the planet as long as the code is still the same, in
+every later turn too. Once you change the code or lose the planet, the entry is
+removed. P6 can only find a capture if the script ran in the turn before it;
+planets you colonised from empty space are never listed.
 
 ## When planets.nu changes
 
@@ -94,8 +106,15 @@ To release a new version:
 
 ## Support
 
-If this project is useful to you, you can support its development through
-[GitHub Sponsors](https://github.com/sponsors/derblondehans).
+Do you enjoy the Planets Turn Checker? I build and maintain it in my spare time, for the fun of
+the game and for the Planets.nu community.
+
+If it saves you time or makes your turns a little easier, I would be really
+happy about your support on
+[GitHub Sponsors](https://github.com/sponsors/derblondehans) ❤️
+Every contribution, big or small, helps keep the project alive. And if you
+cannot or do not want to give money: a star on GitHub or a few words of
+feedback are just as welcome.
 
 ## License
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         planets.nu Turn Checker
 // @namespace    planets-turn-checker
-// @version      0.2.2
+// @version      0.3.0
 // @description  Checks your planets.nu turn for common manual mistakes. Nothing is changed or sent to the game.
 // @license      Apache-2.0
 // @match        https://planets.nu/*
@@ -49,6 +49,7 @@
         { id: "P2", level: "error", title: "Native happiness drops below threshold" },
         { id: "P3", level: "hint", title: "Natives untaxed at high happiness" },
         { id: "P5", level: "error", title: "bum / dmp friendly code for 2+ turns" },
+        { id: "P6", level: "hint", title: "Captured planet keeps its friendly code" },
         { id: "B1", level: "error", title: "Clone (cln) without enough minerals" },
     ];
 
@@ -75,7 +76,8 @@
 
     const REQUIRED_FEATURES = [
         ["vgap.registerPlugin", () => isFn(vgap.registerPlugin)],
-        ["vgap.myships / myplanets", () => Array.isArray(vgap.myships) && Array.isArray(vgap.myplanets)],
+        ["vgap.myships / myplanets / planets", () =>
+            Array.isArray(vgap.myships) && Array.isArray(vgap.myplanets) && Array.isArray(vgap.planets)],
         ["vgap.getShip / getPlanet / getStarbase / planetAt", () =>
             isFn(vgap.getShip) && isFn(vgap.getPlanet) && isFn(vgap.getStarbase) && isFn(vgap.planetAt)],
         ["vgap.getPath / getFuelUsage", () => isFn(vgap.getPath) && isFn(vgap.getFuelUsage)],
@@ -134,6 +136,14 @@
         },
         planets() {
             return vgap.myplanets.filter((p) => p.id > 0);
+        },
+        // Owner per planet for the planets another player owns, as far as
+        // the player knows them: { planetId: ownerId }.
+        foreignOwners() {
+            const owners = {};
+            for (const p of vgap.planets)
+                if (p.id > 0 && p.ownerid > 0 && p.ownerid !== vgap.player.id) owners[p.id] = p.ownerid;
+            return owners;
         },
 
         ship(id) {
@@ -257,15 +267,50 @@
         return merged;
     }
 
-    // ---------- friendly code history (P5) ----------
-    // The client only knows the current friendly code. To tell how long a
-    // planet has had bum / dmp, the script records per game and turn:
-    //   first: the codes when the turn was first seen (= the codes sent last turn)
-    //   last:  the codes when last seen during that turn
-    // Only own planets with bum / dmp are stored.
+    // ---------- friendly code history (P5, P6) ----------
+    // The client only knows the current friendly code and owner. To tell how
+    // long a planet has had bum / dmp, and which planets were captured, the
+    // script records per game and turn:
+    //   first:   the bum / dmp codes when the turn was first seen (= the codes sent last turn)
+    //   last:    the bum / dmp codes when last seen during that turn
+    //   foreign: the owner of each planet another player owns
+    // Only own planets with bum / dmp are stored in first / last.
+    //
+    // A planet that is own now and was another player's in the previous
+    // turn was captured. When the script first sees that turn, it stores the
+    // planet's friendly code as the captured code (key "captured:<game>").
+    // The entry is removed once the code differs or the planet is lost.
 
     function historyKey() {
         return "fc:" + (game.gameId() || "unknown");
+    }
+
+    function capturedKey() {
+        return "captured:" + (game.gameId() || "unknown");
+    }
+
+    // Updates the captured codes. newTurn: the current turn is seen for the first time.
+    function recordCaptures(history, turn, newTurn) {
+        const captured = readJson(capturedKey(), {});
+        const own = {};
+        for (const p of game.planets()) own[p.id] = p;
+        const before = history[turn - 1];
+        if (newTurn && before && before.foreign) {
+            for (const p of Object.values(own))
+                if (before.foreign[p.id] && !captured[p.id])
+                    captured[p.id] = { code: p.friendlycode || "", turn, from: before.foreign[p.id] };
+        }
+        for (const id of Object.keys(captured)) {
+            const p = own[id];
+            if (!p || (p.friendlycode || "") !== captured[id].code) delete captured[id];
+        }
+        writeJson(capturedKey(), captured);
+    }
+
+    // The captured code entry for the planet, or null.
+    function capturedCode(planetId) {
+        const captured = readJson(capturedKey(), {});
+        return captured[planetId] || null;
     }
 
     function dangerousCodes() {
@@ -281,12 +326,15 @@
         if (!turn) return;
         const history = readJson(historyKey(), {});
         const codes = dangerousCodes();
+        const newTurn = !history[turn];
         const entry = history[turn] || { first: codes };
         entry.last = codes;
+        entry.foreign = game.foreignOwners();
         history[turn] = entry;
         for (const t of Object.keys(history))
             if (Number(t) <= turn - KEPT_TURNS) delete history[t];
         writeJson(historyKey(), history);
+        recordCaptures(history, turn, newTurn);
         lastRecord = Date.now();
     }
 
@@ -445,6 +493,16 @@
             if (before && before === code.toLowerCase())
                 return "friendly code " + code + " is set for at least 2 turns.";
             return null;
+        },
+
+        // P6: a planet captured from another player still has the friendly
+        // code it had when the script first saw it after the capture (exact
+        // spelling, friendly codes are case-sensitive).
+        P6(planet) {
+            const entry = capturedCode(planet.id);
+            if (!entry || (planet.friendlycode || "") !== entry.code) return null;
+            return "friendly code " + entry.code + " is unchanged since the capture in turn " + entry.turn +
+                ". The former owner (player " + entry.from + ") knows it.";
         },
     };
 
