@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         planets.nu Turn Checker
 // @namespace    planets-turn-checker
-// @version      0.3.0
+// @version      0.4.0
 // @description  Checks your planets.nu turn for common manual mistakes. Nothing is changed or sent to the game.
 // @license      Apache-2.0
 // @match        https://planets.nu/*
@@ -616,10 +616,43 @@
         box.innerHTML = html;
     }
 
+    // ---------- shared button bar ----------
+    // The planets.nu userscripts Minefields, MS calc, Check turn and Turn
+    // tasks share one button bar at the bottom left of the map. Each script
+    // carries this same code and works on its own: the first script that
+    // starts creates the bar, the others add their button to it. The buttons
+    // are sorted by their order number, whichever script starts first:
+    // Minefields 10, MS calc 20, Check turn 30, Turn tasks 40.
+
+    const BUTTON_BAR_ID = "planets-addon-bar";
+
+    function addToButtonBar(button, order) {
+        let bar = document.getElementById(BUTTON_BAR_ID);
+        if (!bar) {
+            bar = document.createElement("div");
+            bar.id = BUTTON_BAR_ID;
+            // pointer-events: the gaps between the buttons do not block the map
+            bar.style.cssText = "position: fixed; left: 10px; bottom: 10px; z-index: 10001; display: flex; gap: 8px; " +
+                "align-items: flex-end; pointer-events: none;";
+            document.body.appendChild(bar);
+        }
+        button.setAttribute("data-order", String(order));
+        button.style.pointerEvents = "auto";
+        const next = Array.from(bar.children).find((b) => Number(b.getAttribute("data-order")) > order);
+        bar.insertBefore(button, next || null);
+    }
+
+    // Opens the panel above its button.
+    function placePanel(panelElement, button) {
+        if (!panelElement || !button) return;
+        const rect = button.getBoundingClientRect();
+        if (rect.width > 0) panelElement.style.left = Math.max(0, Math.round(rect.left)) + "px";
+    }
+
     function createPanel() {
         const style = document.createElement("style");
         style.textContent = `
-#tc-toggle { position: fixed; left: 110px; bottom: 10px; z-index: 10001; padding: 6px 10px; background: #1d2533; color: #7fd4ff;
+#tc-toggle { padding: 6px 10px; background: #1d2533; color: #7fd4ff;
   border: 1px solid #7fd4ff; border-radius: 4px; font: 13px sans-serif; cursor: pointer; display: none; }
 #tc-panel { position: fixed; left: 110px; bottom: 46px; z-index: 10001; width: 380px; max-height: 70vh; overflow-y: auto;
   background: rgba(20, 26, 38, 0.96); color: #dde; border: 1px solid #7fd4ff; border-radius: 4px; padding: 10px;
@@ -656,7 +689,7 @@
         const toggle = document.createElement("button");
         toggle.id = "tc-toggle";
         toggle.textContent = "Check turn";
-        document.body.appendChild(toggle);
+        addToButtonBar(toggle, 30);
 
         panel = document.createElement("div");
         panel.id = "tc-panel";
@@ -670,6 +703,7 @@
 
         toggle.addEventListener("click", () => {
             const open = panel.style.display !== "block";
+            if (open) placePanel(panel, toggle);
             panel.style.display = open ? "block" : "none";
             if (open) renderFindings();
         });
@@ -767,6 +801,7 @@
         overlay.querySelector("#tc-confirm-cancel").addEventListener("click", close);
         overlay.querySelector("#tc-confirm-show").addEventListener("click", () => {
             close();
+            placePanel(panel, document.getElementById("tc-toggle"));
             panel.style.display = "block";
             renderFindings();
         });
