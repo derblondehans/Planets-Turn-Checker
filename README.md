@@ -106,14 +106,15 @@ To release a new version:
 
 ## Support
 
-Do you enjoy the Planets Turn Checker? I build and maintain it in my spare time, for the fun of
-the game and for the Planets.nu community.
+Do you enjoy the Planets Turn Checker? I build and maintain it in my spare
+time, for the fun of the game and for the Planets.nu community.
 
 If it saves you time or makes your turns a little easier, I would be really
 happy about your support on
 [GitHub Sponsors](https://github.com/sponsors/derblondehans) ❤️
+
 Every contribution, big or small, helps keep the project alive. And if you
-cannot or do not want to give money: a star on GitHub or a few words of
+cannot or do not want to give money, a star on GitHub or a few words of
 feedback are just as welcome.
 
 ## License
