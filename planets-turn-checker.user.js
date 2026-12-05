@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         planets.nu Turn Checker
 // @namespace    planets-turn-checker
-// @version      0.5.0
+// @version      0.6.0
 // @description  Checks your planets.nu turn for common manual mistakes. Nothing is changed or sent to the game.
 // @license      Apache-2.0
 // @match        https://planets.nu/*
@@ -27,12 +27,14 @@
     const KEPT_TURNS = 3; // turns of friendly code history kept per game
 
     // Ship missions (nu.js, shipScreen.getMissionArray)
-    const MISSION = { EXPLORE: 0, MINESWEEP: 1, LAY_MINES: 2, TOW: 6, INTERCEPT: 7, SPECIAL: 8, CLOAK_INTERCEPT: 20, LAY_HIDDEN_MINES: 28 };
-    const RACE = { CRYSTAL: 7, COLONIES: 11 };
+    const MISSION = { EXPLORE: 0, MINESWEEP: 1, LAY_MINES: 2, TOW: 6, INTERCEPT: 7, SPECIAL: 8, CLOAK_INTERCEPT: 20, LAY_HIDDEN_MINES: 28, BUILD_FIGHTERS: 34 };
+    const RACE = { CRYSTAL: 7, EMPIRE: 8, ROBOTS: 9, REBELS: 10, COLONIES: 11 };
+    const FIGHTER_BUILDING_RACES = [RACE.EMPIRE, RACE.ROBOTS, RACE.REBELS, RACE.COLONIES]; // carriers build fighters on board
     const NATIVE_AMORPHOUS = 5;
     const DANGEROUS_PLANET_FC = /^(bum|dmp)$/i;
     const CLONE_FC = /^cln$/i;
     const MAKE_TORPEDOES_FC = /^mkt$/i;
+    const LOAD_FIGHTERS_FC = /^lfm$/i;
     const HULL_MERLIN = 105; // Merlin Class Alchemy Ship: turns supplies into minerals
     const HULL_NEUTRONIC_REFINERY = 104; // Neutronic Refinery Ship: turns supplies and minerals into fuel
     const ALCHEMY_FC = /^(alm|ald|alt)$/i; // Merlin makes only molybdenum / duranium / tritanium
@@ -384,6 +386,15 @@
         return MAKE_TORPEDOES_FC.test(ship.friendlycode || "") && ship.torps > 0;
     }
 
+    // A carrier of a fighter-building race with lfm (any case) or the mission
+    // Build Fighters (34, or the Robots' race special 8).
+    function buildsFighters(ship) {
+        const race = game.raceId();
+        if (!FIGHTER_BUILDING_RACES.includes(race) || !(ship.bays > 0)) return false;
+        return LOAD_FIGHTERS_FC.test(ship.friendlycode || "") || ship.mission === MISSION.BUILD_FIGHTERS ||
+            (ship.mission === MISSION.SPECIAL && race === RACE.ROBOTS);
+    }
+
     const shipChecks = {
         // S1: the fuel on board is less than the route needs. Arriving with 0 fuel is fine.
         S1(ship) {
@@ -418,7 +429,8 @@
 
         // S5: cargo on board, standing at an own planet, not moving.
         // Cargo the ship works with on board is not counted: supplies on a
-        // Merlin (alchemy), and minerals and MC on a torpedo ship with mkt.
+        // Merlin (alchemy), minerals and MC on a torpedo ship with mkt, and
+        // Tri, Mol and supplies (fighter material) on a fighter-building carrier.
         // A Neutronic Refinery whose supplies equal its minerals
         // (Dur + Tri + Mol) is loaded for refining and not listed at all.
         S5(ship) {
@@ -432,6 +444,8 @@
             if (ship.hullid === HULL_MERLIN) counted.supplies = 0;
             if (buildsTorpedoes(ship))
                 counted.duranium = counted.tritanium = counted.molybdenum = counted.megacredits = 0;
+            if (buildsFighters(ship))
+                counted.tritanium = counted.molybdenum = counted.supplies = 0;
             const cargo = cargoOf(counted);
             if (cargo.length === 0) return null;
             return "stays at " + planetName(planet) + " with " + cargo.join(", ") + ". Unloading forgotten?";

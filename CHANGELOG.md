@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-05
+
+### Changed
+
+- Ship check S5 no longer counts tritanium, molybdenum and supplies (the
+  material for fighters) on a carrier of the Evil Empire, Robots, Rebels or
+  Colonies of Man that has the friendly code `lfm` (any case) or the mission
+  Build Fighters.
+
 ## [0.5.0] - 2026-12-04
 
 ### Changed
@@ -70,6 +79,7 @@ Never published on its own; its changes are part of 0.2.0.
 - Settings: each check on or off, thresholds, stored in `localStorage`.
 - Compatibility check of the planets.nu client parts the script uses.
 
+[0.6.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.2.2...v0.3.0
