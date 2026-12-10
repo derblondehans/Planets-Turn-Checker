@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         planets.nu Turn Checker
 // @namespace    planets-turn-checker
-// @version      0.6.1
+// @version      0.7.0
 // @description  Checks your planets.nu turn for common manual mistakes. Nothing is changed or sent to the game.
 // @license      Apache-2.0
 // @match        https://planets.nu/*
@@ -31,6 +31,12 @@
     const RACE = { CRYSTAL: 7, EMPIRE: 8, ROBOTS: 9, REBELS: 10, COLONIES: 11 };
     const FIGHTER_BUILDING_RACES = [RACE.EMPIRE, RACE.ROBOTS, RACE.REBELS, RACE.COLONIES]; // carriers build fighters on board
     const NATIVE_AMORPHOUS = 5;
+    // Amorphous natives eat 5 clans per turn, never more. (The host code in
+    // the client computes max(5, 95 - native happiness); the planets.nu
+    // host eats 5.)
+    const AMORPHOUS_EAT_CLANS = 5;
+    const CLIMATE_DEATH_RATE = 0.1; // overpopulated clans die at 10 % of the excess per turn
+    const TRANSFER_TARGET_PLANET = 1; // ship.transfertargettype for a planet
     const DANGEROUS_PLANET_FC = /^(bum|dmp)$/i;
     const CLONE_FC = /^cln$/i;
     const MAKE_TORPEDOES_FC = /^mkt$/i;
@@ -47,11 +53,15 @@
         { id: "S5", level: "hint", title: "Ship with cargo idle at own planet" },
         { id: "S6", level: "hint", title: "Idle ship (no destination, no mission)" },
         { id: "S8", level: "error", title: "mkt / lfm / HYP at a foreign starbase" },
+        { id: "S9", level: "hint", title: "Clans on board at an unowned planet, none dropped" },
+        { id: "S10", level: "error", title: "Dropped clans do not survive the first host run" },
+        { id: "S11", level: "hint", title: "Some dropped clans die (climate or amorphous natives)" },
         { id: "P1", level: "error", title: "Colonist happiness drops below threshold" },
         { id: "P2", level: "error", title: "Native happiness drops below threshold" },
         { id: "P3", level: "hint", title: "Natives untaxed at high happiness" },
         { id: "P5", level: "error", title: "bum / dmp friendly code for 2+ turns" },
         { id: "P6", level: "hint", title: "Captured planet keeps its friendly code" },
+        { id: "P7", level: "hint", title: "Amorphous natives leave the planet without clans soon" },
         { id: "B1", level: "error", title: "Clone (cln) without enough minerals" },
     ];
 
@@ -60,6 +70,7 @@
         colonistHappinessMin: 40, // P1
         nativeHappinessMin: 40, // P2
         nativeUntaxedHappiness: 100, // P3
+        amorphousTurns: 5, // P7
         warnOnEndTurn: true,
     };
 
@@ -86,6 +97,8 @@
         ["vgap.cloakFuel", () => isFn(vgap.cloakFuel)],
         ["vgap.colonistTaxChange / nativeTaxChange", () => isFn(vgap.colonistTaxChange) && isFn(vgap.nativeTaxChange)],
         ["vgap.cloneCheck", () => isFn(vgap.cloneCheck)],
+        ["vgap.pl.maxClansForClimate / colonistGrowth", () =>
+            !!vgap.pl && isFn(vgap.pl.maxClansForClimate) && isFn(vgap.pl.colonistGrowth)],
         ["vgap.isSamePoint", () => isFn(vgap.isSamePoint)],
         ["vgap.turnReady", () => isFn(vgap.turnReady)],
         ["vgap.map.selectShip / selectPlanet / selectStarbase", () =>
@@ -154,6 +167,25 @@
         ownPlanetAt(x, y) {
             const p = vgap.planetAt(x, y);
             return p && p.ownerid === vgap.player.id ? p : null;
+        },
+        // The planet at x, y if nobody owns it (natives allowed).
+        unownedPlanetAt(x, y) {
+            const p = vgap.planetAt(x, y);
+            return p && p.id > 0 && !(p.ownerid > 0) ? p : null;
+        },
+        planet(id) {
+            return vgap.getPlanet(id);
+        },
+
+        // Clans the planet's climate supports if the player owns it. The
+        // client returns 100000 for an unowned planet, so it is asked with a
+        // copy that the player owns (race, advantages, natives included).
+        climateCapacity(planet) {
+            return vgap.pl.maxClansForClimate({ ...planet, ownerid: vgap.player.id });
+        },
+        // Colonist growth in the next host run, as the client computes it.
+        colonistGrowth(planet) {
+            return vgap.pl.colonistGrowth(planet);
         },
         starbase(planetId) {
             return vgap.getStarbase(planetId);
@@ -259,7 +291,7 @@
         const stored = readJson("settings", {});
         const merged = { ...DEFAULT_SETTINGS, enabled: { ...DEFAULT_SETTINGS.enabled } };
         if (stored && typeof stored === "object") {
-            for (const key of ["colonistHappinessMin", "nativeHappinessMin", "nativeUntaxedHappiness"])
+            for (const key of ["colonistHappinessMin", "nativeHappinessMin", "nativeUntaxedHappiness", "amorphousTurns"])
                 if (Number.isFinite(stored[key])) merged[key] = stored[key];
             if (typeof stored.warnOnEndTurn === "boolean") merged.warnOnEndTurn = stored.warnOnEndTurn;
             if (stored.enabled && typeof stored.enabled === "object")
@@ -395,6 +427,66 @@
             (ship.mission === MISSION.SPECIAL && race === RACE.ROBOTS);
     }
 
+    const hasAmorphous = (planet) => planet.nativetype === NATIVE_AMORPHOUS && planet.nativeclans > 0;
+
+    // Clans the planet's climate supports if the player owns it; no limit
+    // while the temperature is unknown.
+    function climateCapacity(planet) {
+        return planet.temp >= 0 ? game.climateCapacity(planet) : Infinity;
+    }
+
+    // One host run of overpopulation (the host's OverPopulation): 10 % of
+    // the clans above the climate's capacity die. Supplies feed some of
+    // them: first 1 + overpopulation / 40 supplies are used up, then every
+    // 4 supplies left support 1 more clan.
+    function climateDeath(clans, supplies, capacity) {
+        let over = Math.ceil((clans - capacity) * CLIMATE_DEATH_RATE);
+        if (!(over > 0)) return { clans, supplies, died: 0 };
+        supplies = Math.round(Math.max(0, supplies - 1 - over / 40));
+        over = Math.ceil((clans - capacity - Math.round(supplies * 10 / 40)) * CLIMATE_DEATH_RATE);
+        const died = Math.max(0, over);
+        return { clans: clans - died, supplies, died };
+    }
+
+    // The clans own ships drop on unowned planets this turn, per planet:
+    // { planetId: { planet, ships, clans, supplies } }. The host drops them
+    // before the ships move, and the planet is the player's at once.
+    function clanDrops() {
+        const drops = {};
+        for (const ship of game.ships()) {
+            if (ship.transfertargettype !== TRANSFER_TARGET_PLANET || !(ship.transferclans > 0)) continue;
+            const planet = game.planet(ship.transfertargetid);
+            if (!planet || planet.ownerid > 0) continue;
+            const drop = drops[planet.id] || (drops[planet.id] = { planet, ships: [], clans: 0, supplies: 0 });
+            drop.ships.push(ship);
+            drop.clans += ship.transferclans;
+            drop.supplies += ship.transfersupplies > 0 ? ship.transfersupplies : 0;
+        }
+        return drops;
+    }
+
+    // S10 / S11: what is left of the dropped clans after the first host run:
+    // climate death first, then amorphous natives eat 5 clans. None left
+    // (S10): the planet is lost again. Some die (S11): a hint with the numbers.
+    // An estimate: growth in the same host run is not counted.
+    function dropFinding(drop) {
+        const { planet, clans } = drop;
+        const capacity = climateCapacity(planet);
+        const supplies = (planet.supplies > 0 ? planet.supplies : 0) + drop.supplies;
+        const climate = climateDeath(clans, supplies, capacity);
+        const eaten = hasAmorphous(planet) ? AMORPHOUS_EAT_CLANS : 0;
+        const parts = [];
+        if (climate.died > 0) parts.push("planet supports " + capacity + ": " + climate.died + " die this turn");
+        if (eaten > 0) parts.push("amorphous natives eat " + eaten + " clans per turn");
+        if (parts.length === 0) return null;
+        const ship = drop.ships[0];
+        const who = drop.ships.length === 1 ? shipName(ship) : "Ships " + drop.ships.map((s) => s.id).join(", ");
+        const text = who + " drop" + (drop.ships.length === 1 ? "s " : " ") + clans + " clans on " + planetName(planet) + ": " + parts.join(", ");
+        const target = { type: "ship", id: ship.id };
+        if (climate.clans - eaten <= 0) return finding("S10", target, text + ". No clans survive the first host run; the planet is lost again.");
+        return finding("S11", target, text + ".");
+    }
+
     const shipChecks = {
         // S1: the fuel on board is less than the route needs. Arriving with 0 fuel is fine.
         S1(ship) {
@@ -468,6 +560,16 @@
             if (!planet) return null;
             return "has friendly code " + ship.friendlycode + " at the foreign starbase of " + planetName(planet) + ".";
         },
+
+        // S9: clans on board at an unowned planet, and no own ship drops
+        // clans there this turn. Moving ships count too: the host drops
+        // cargo before the ships move.
+        S9(ship) {
+            if (!(ship.clans > 0)) return null;
+            const planet = game.unownedPlanetAt(ship.x, ship.y);
+            if (!planet || clanDrops()[planet.id]) return null;
+            return "has " + ship.clans + " clans on board at " + planetName(planet) + " (unowned) and drops none. Dropping forgotten?";
+        },
     };
 
     const planetChecks = {
@@ -518,6 +620,26 @@
             return "friendly code " + entry.code + " is unchanged since the capture in turn " + entry.turn +
                 ". The former owner (player " + entry.from + ") knows it.";
         },
+
+        // P7: amorphous natives eat 5 clans per turn. Turn by turn, in the
+        // host's order (growth, climate death, amorphous natives), the planet
+        // has no clans left within the set number of turns. Taxes and
+        // happiness stay as they are now: an estimate.
+        P7(planet) {
+            if (!hasAmorphous(planet) || !(planet.clans > 0)) return null;
+            const capacity = climateCapacity(planet);
+            const sim = { ...planet };
+            for (let turn = 1; turn <= settings.amorphousTurns; turn++) {
+                sim.clans += Math.max(0, game.colonistGrowth(sim) || 0);
+                const climate = climateDeath(sim.clans, sim.supplies > 0 ? sim.supplies : 0, capacity);
+                sim.clans = climate.clans - AMORPHOUS_EAT_CLANS;
+                sim.supplies = climate.supplies;
+                if (sim.clans <= 0)
+                    return planet.clans + " clans, amorphous natives eat " + AMORPHOUS_EAT_CLANS + " clans per turn: no clans left in " +
+                        turn + (turn === 1 ? " turn." : " turns.");
+            }
+            return null;
+        },
     };
 
     // B1: ships with cln (any case) at an own starbase whose planet lacks the minerals.
@@ -560,6 +682,12 @@
                     if (f) findings.push(f);
                 });
         }
+        if (settings.enabled.S10 || settings.enabled.S11)
+            for (const drop of Object.values(clanDrops()))
+                guard("S10/S11 " + planetName(drop.planet), () => {
+                    const f = dropFinding(drop);
+                    if (f && settings.enabled[f.check]) findings.push(f);
+                });
         for (const planet of game.planets()) {
             for (const [id, check] of Object.entries(planetChecks)) {
                 if (!settings.enabled[id]) continue;
@@ -626,6 +754,7 @@
             "<label class='tc-num'>P1 colonist happiness below <input type='number' min='0' max='100' data-setting='colonistHappinessMin' value='" + settings.colonistHappinessMin + "'></label>" +
             "<label class='tc-num'>P2 native happiness below <input type='number' min='0' max='100' data-setting='nativeHappinessMin' value='" + settings.nativeHappinessMin + "'></label>" +
             "<label class='tc-num'>P3 native happiness at least <input type='number' min='0' max='100' data-setting='nativeUntaxedHappiness' value='" + settings.nativeUntaxedHappiness + "'></label>" +
+            "<label class='tc-num'>P7 turns ahead <input type='number' min='1' max='20' data-setting='amorphousTurns' value='" + settings.amorphousTurns + "'></label>" +
             "<button id='tc-defaults'>Reset to defaults</button>";
         box.innerHTML = html;
     }
@@ -793,7 +922,9 @@
             if (flag) settings[flag] = e.target.checked;
             if (key) {
                 const value = parseInt(e.target.value, 10);
-                if (Number.isFinite(value)) settings[key] = Math.max(0, Math.min(100, value));
+                const min = Number(e.target.min) || 0;
+                const max = Number(e.target.max) || 100;
+                if (Number.isFinite(value)) settings[key] = Math.max(min, Math.min(max, value));
                 e.target.value = settings[key];
             }
             writeJson("settings", settings);

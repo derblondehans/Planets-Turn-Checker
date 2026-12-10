@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-10
+
+### Added
+
+- Ship check S9 (hint): clans on board at an unowned planet, and none are
+  dropped there this turn
+  ([#1](https://github.com/derblondehans/Planets-Turn-Checker/issues/1)).
+- Check S10 (error): the clans dropped on an unowned planet do not survive the
+  first host run, and the planet is lost again (#1).
+- Check S11 (hint): some dropped clans die, because the planet's temperature
+  supports fewer clans or because amorphous natives eat 5 clans per turn (#1).
+- Planet check P7 (hint): a planet with amorphous natives has no clans left
+  within the next turns (default 5, set under Settings). Amorphous natives eat
+  5 clans per turn.
+
 ## [0.6.1] - 2026-12-10
 
 ### Fixed
@@ -88,6 +103,7 @@ Never published on its own; its changes are part of 0.2.0.
 - Settings: each check on or off, thresholds, stored in `localStorage`.
 - Compatibility check of the planets.nu client parts the script uses.
 
+[0.7.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.4.0...v0.5.0

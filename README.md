@@ -19,9 +19,9 @@ Desktop interface only.
 The planets.nu userscripts Minefields, MS calc, Check turn, Turn tasks and
 Send Info share one button bar at the bottom left of the map, in this order.
 Each script works on its own: whichever starts first creates the bar, the
-others add their buttons to it. If you use several of them, update all of them to a version with
-the bar (Minefields 0.7.0, MS calc 0.4.0, Check turn 0.4.0, Turn tasks 0.2.0 or
-later). An older version still puts its button at a fixed position and may
+others add their buttons to it. If you use several of them, update all of them
+to a version with the bar (Minefields 0.7.0, MS calc 0.4.0, Check turn 0.4.0,
+Turn tasks 0.2.0 or later). An older version still puts its button at a fixed position and may
 cover another one.
 
 Only one of their panels is open at a time: opening one closes the others
@@ -67,16 +67,38 @@ when there are errors*). Un-marking a turn as ready is never checked.
 | S5 | Hint | A ship with cargo (clans, minerals, supplies, MC) stays at an own planet and does not move. Unloading forgotten? Not counted: supplies on a Merlin (alchemy), minerals and MC on a ship with torpedo launchers and the friendly code `mkt` (any case), and tritanium, molybdenum and supplies on a carrier of the Evil Empire, Robots, Rebels or Colonies of Man with the friendly code `lfm` (any case) or the mission Build Fighters. Not listed at all: a Neutronic Refinery Ship whose supplies equal the sum of its duranium, tritanium and molybdenum. |
 | S6 | Hint | A ship has no destination and the mission Explore. Not repeated for ships S5 lists, and not for a Merlin with the friendly code `alm`, `ald` or `alt` (any case). |
 | S8 | Error | A ship with the friendly code `mkt`, `lfm` (lower case) or `HYP` (upper case), in exactly this spelling, is at a planet with a starbase that is not yours. |
+| S9 | Hint | A ship has clans on board at an unowned planet (natives allowed) and drops none, and no other own ship drops clans there this turn. Dropping forgotten? Moving ships are listed too: the host drops cargo before the ships move. |
+| S10 | Error | The clans dropped on an unowned planet this turn do not survive the first host run, so the planet is lost again. For example 5 clans or fewer on a planet with amorphous natives. |
+| S11 | Hint | Some of the clans dropped on an unowned planet die: the planet's temperature supports fewer clans (10% of the excess die per turn), or amorphous natives eat 5 clans per turn. |
 | P1 | Error | Colonist happiness falls this turn and ends below the threshold (default 40). |
 | P2 | Error | Native happiness falls this turn and ends below the threshold (default 40). |
 | P3 | Hint | Natives pay 0% tax although their happiness is at the threshold (default 100) or above. Amorphous natives and planets with native auto-tax are skipped. |
 | P5 | Error | A planet has the friendly code `bum` or `dmp` (any case) and had the same code in the previous turn. |
 | P6 | Hint | A planet you captured from another player still has the friendly code it had when you took it over (exact spelling). The former owner knows that code. Listed every turn until you change the code. |
+| P7 | Hint | A planet with amorphous natives has no clans left within the next turns (default 5). Amorphous natives eat 5 clans per turn. |
 | B1 | Error | A ship has the friendly code `cln` (any case) at an own starbase, and the planet lacks the duranium, tritanium or molybdenum to clone it. |
 
 Happiness changes use the client's own formulas (`colonistTaxChange`,
 `nativeTaxChange`), the clone costs the client's `cloneCheck`, the fuel the
 client's `getFuelUsage` for every leg of the route.
+
+### How S10, S11 and P7 count the clans
+
+They follow the host's order in one host run: the clans are dropped before the
+ships move, then the population grows, then overpopulated clans die, then
+amorphous natives eat.
+
+- **Climate:** the clans the planet supports come from the client's
+  `maxClansForClimate`, as if you owned the planet (your race and advantages
+  included). Of the clans above that, 10% die per turn. Supplies on the planet
+  feed some of them.
+- **Amorphous natives** eat 5 clans per turn, never more.
+- If no clans are left, the planet is lost.
+
+This is an estimate. S10 and S11 look at the first host run only and do not
+count growth. P7 repeats the host run for each turn ahead, with taxes and
+happiness as they are now. Change the number of turns under **Settings**
+(*P7 turns ahead*, 1 to 20).
 
 ### How P5 knows the previous turn
 
