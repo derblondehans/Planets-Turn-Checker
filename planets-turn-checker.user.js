@@ -31,12 +31,8 @@
     const RACE = { CRYSTAL: 7, EMPIRE: 8, ROBOTS: 9, REBELS: 10, COLONIES: 11 };
     const FIGHTER_BUILDING_RACES = [RACE.EMPIRE, RACE.ROBOTS, RACE.REBELS, RACE.COLONIES]; // carriers build fighters on board
     const NATIVE_AMORPHOUS = 5;
-    // Amorphous natives eat 5 clans per turn, never more. (The host code in
-    // the client computes max(5, 95 - native happiness); the planets.nu
-    // host eats 5.)
-    const AMORPHOUS_EAT_CLANS = 5;
-    const CLIMATE_DEATH_RATE = 0.1; // overpopulated clans die at 10 % of the excess per turn
     const TRANSFER_TARGET_PLANET = 1; // ship.transfertargettype for a planet
+    const NEW_COLONY_HAPPINESS = 100; // colonist happiness assumed for a new colony when the planet shows none
     const DANGEROUS_PLANET_FC = /^(bum|dmp)$/i;
     const CLONE_FC = /^cln$/i;
     const MAKE_TORPEDOES_FC = /^mkt$/i;
@@ -97,8 +93,9 @@
         ["vgap.cloakFuel", () => isFn(vgap.cloakFuel)],
         ["vgap.colonistTaxChange / nativeTaxChange", () => isFn(vgap.colonistTaxChange) && isFn(vgap.nativeTaxChange)],
         ["vgap.cloneCheck", () => isFn(vgap.cloneCheck)],
-        ["vgap.pl.maxClansForClimate / colonistGrowth", () =>
-            !!vgap.pl && isFn(vgap.pl.maxClansForClimate) && isFn(vgap.pl.colonistGrowth)],
+        ["vgap.pl.maxClansForClimate", () => !!vgap.pl && isFn(vgap.pl.maxClansForClimate)],
+        ["vgap.pred.nextTurnPlanet / nextTurnPlanetBefore / nextTurnPlanetAfter", () =>
+            !!vgap.pred && isFn(vgap.pred.nextTurnPlanet) && isFn(vgap.pred.nextTurnPlanetBefore) && isFn(vgap.pred.nextTurnPlanetAfter)],
         ["vgap.isSamePoint", () => isFn(vgap.isSamePoint)],
         ["vgap.turnReady", () => isFn(vgap.turnReady)],
         ["vgap.map.selectShip / selectPlanet / selectStarbase", () =>
@@ -183,9 +180,22 @@
         climateCapacity(planet) {
             return vgap.pl.maxClansForClimate({ ...planet, ownerid: vgap.player.id });
         },
-        // Colonist growth in the next host run, as the client computes it.
-        colonistGrowth(planet) {
-            return vgap.pl.colonistGrowth(planet);
+        playerId() {
+            return vgap.player.id;
+        },
+        // The planet after the next host run, as the client predicts it for
+        // the population change on the planet screen: happiness, growth,
+        // climate death, amorphous natives. The client works on a copy; a
+        // planet without clans gets ownerid 0.
+        predictNextTurn(planet) {
+            return vgap.pred.nextTurnPlanet(planet);
+        },
+        // Clans that die from overpopulation (climate) in the next host run,
+        // from the same prediction.
+        predictClimateDeath(planet) {
+            const before = vgap.pred.nextTurnPlanetBefore(planet, "overPopulation");
+            const after = vgap.pred.nextTurnPlanetAfter(planet, "overPopulation");
+            return Math.max(0, before.clans - after.clans);
         },
         starbase(planetId) {
             return vgap.getStarbase(planetId);
@@ -429,23 +439,18 @@
 
     const hasAmorphous = (planet) => planet.nativetype === NATIVE_AMORPHOUS && planet.nativeclans > 0;
 
-    // Clans the planet's climate supports if the player owns it; no limit
-    // while the temperature is unknown.
-    function climateCapacity(planet) {
-        return planet.temp >= 0 ? game.climateCapacity(planet) : Infinity;
-    }
+    const turnsText = (n) => n + (n === 1 ? " turn" : " turns");
 
-    // One host run of overpopulation (the host's OverPopulation): 10 % of
-    // the clans above the climate's capacity die. Supplies feed some of
-    // them: first 1 + overpopulation / 40 supplies are used up, then every
-    // 4 supplies left support 1 more clan.
-    function climateDeath(clans, supplies, capacity) {
-        let over = Math.ceil((clans - capacity) * CLIMATE_DEATH_RATE);
-        if (!(over > 0)) return { clans, supplies, died: 0 };
-        supplies = Math.round(Math.max(0, supplies - 1 - over / 40));
-        over = Math.ceil((clans - capacity - Math.round(supplies * 10 / 40)) * CLIMATE_DEATH_RATE);
-        const died = Math.max(0, over);
-        return { clans: clans - died, supplies, died };
+    // The turn in which the planet has no clans left, following the client's
+    // prediction turn by turn with taxes as they are now; null if it keeps
+    // clans for the given number of turns.
+    function turnsUntilLost(planet, turns) {
+        let next = planet;
+        for (let turn = 1; turn <= turns; turn++) {
+            next = game.predictNextTurn(next);
+            if (!(next.clans > 0) || next.ownerid !== planet.ownerid) return turn;
+        }
+        return null;
     }
 
     // The clans own ships drop on unowned planets this turn, per planet:
@@ -465,26 +470,50 @@
         return drops;
     }
 
-    // S10 / S11: what is left of the dropped clans after the first host run:
-    // climate death first, then amorphous natives eat 5 clans. None left
-    // (S10): the planet is lost again. Some die (S11): a hint with the numbers.
-    // An estimate: growth in the same host run is not counted.
+    // The planet as it is right after the drop: the player's new colony,
+    // the way the host sets it up (tax 0). A planet that shows no colonist
+    // happiness is assumed at 100.
+    function colonyAfterDrop(drop) {
+        const p = drop.planet;
+        return {
+            ...p,
+            ownerid: game.playerId(),
+            clans: drop.clans,
+            supplies: (p.supplies > 0 ? p.supplies : 0) + drop.supplies,
+            colonisttaxrate: 0,
+            nativetaxrate: 0,
+            colonisthappypoints: p.colonisthappypoints > 0 ? p.colonisthappypoints : NEW_COLONY_HAPPINESS,
+            developmentlevel: 0,
+        };
+    }
+
+    // S10 / S11: the new colony after the drop, as the client predicts it
+    // (the same population change the planet screen shows).
+    // S10: no clans are left after the first host run, the planet is lost again.
+    // S11: clans die from the climate in the first host run, or, with
+    // amorphous natives, the colony has no clans left within the set number
+    // of turns. Growth that makes up for the eaten clans is no finding.
     function dropFinding(drop) {
         const { planet, clans } = drop;
-        const capacity = climateCapacity(planet);
-        const supplies = (planet.supplies > 0 ? planet.supplies : 0) + drop.supplies;
-        const climate = climateDeath(clans, supplies, capacity);
-        const eaten = hasAmorphous(planet) ? AMORPHOUS_EAT_CLANS : 0;
+        const colony = colonyAfterDrop(drop);
+        const next = game.predictNextTurn(colony);
+        const died = game.predictClimateDeath(colony);
         const parts = [];
-        if (climate.died > 0) parts.push("planet supports " + capacity + ": " + climate.died + " die this turn");
-        if (eaten > 0) parts.push("amorphous natives eat " + eaten + " clans per turn");
-        if (parts.length === 0) return null;
+        if (died > 0) parts.push("planet supports " + game.climateCapacity(planet) + ": " + died + " die this turn");
+        const lostIn = next.clans > 0 && next.ownerid === colony.ownerid ? null : 1;
+        const amorphousLoss = !lostIn && hasAmorphous(planet) ? turnsUntilLost(colony, settings.amorphousTurns) : null;
+        if (amorphousLoss)
+            parts.push("population change " + (next.clans - colony.clans) + " per turn with amorphous natives: no clans left in " + turnsText(amorphousLoss));
+        if (!lostIn && parts.length === 0) return null;
         const ship = drop.ships[0];
         const who = drop.ships.length === 1 ? shipName(ship) : "Ships " + drop.ships.map((s) => s.id).join(", ");
-        const text = who + " drop" + (drop.ships.length === 1 ? "s " : " ") + clans + " clans on " + planetName(planet) + ": " + parts.join(", ");
+        const text = who + " drop" + (drop.ships.length === 1 ? "s " : " ") + clans + " clans on " + planetName(planet);
         const target = { type: "ship", id: ship.id };
-        if (climate.clans - eaten <= 0) return finding("S10", target, text + ". No clans survive the first host run; the planet is lost again.");
-        return finding("S11", target, text + ".");
+        if (lostIn) {
+            const why = parts.length > 0 ? " (" + parts.join(", ") + ")" : (hasAmorphous(planet) ? " (amorphous natives)" : "");
+            return finding("S10", target, text + ": no clans survive the first host run" + why + "; the planet is lost again.");
+        }
+        return finding("S11", target, text + ": " + parts.join("; ") + ".");
     }
 
     const shipChecks = {
@@ -621,24 +650,17 @@
                 ". The former owner (player " + entry.from + ") knows it.";
         },
 
-        // P7: amorphous natives eat 5 clans per turn. Turn by turn, in the
-        // host's order (growth, climate death, amorphous natives), the planet
-        // has no clans left within the set number of turns. Taxes and
-        // happiness stay as they are now: an estimate.
+        // P7: a planet with amorphous natives has no clans left within the
+        // set number of turns, following the client's population prediction
+        // turn by turn (growth against the eaten clans). Taxes stay as they
+        // are now.
         P7(planet) {
             if (!hasAmorphous(planet) || !(planet.clans > 0)) return null;
-            const capacity = climateCapacity(planet);
-            const sim = { ...planet };
-            for (let turn = 1; turn <= settings.amorphousTurns; turn++) {
-                sim.clans += Math.max(0, game.colonistGrowth(sim) || 0);
-                const climate = climateDeath(sim.clans, sim.supplies > 0 ? sim.supplies : 0, capacity);
-                sim.clans = climate.clans - AMORPHOUS_EAT_CLANS;
-                sim.supplies = climate.supplies;
-                if (sim.clans <= 0)
-                    return planet.clans + " clans, amorphous natives eat " + AMORPHOUS_EAT_CLANS + " clans per turn: no clans left in " +
-                        turn + (turn === 1 ? " turn." : " turns.");
-            }
-            return null;
+            const lostIn = turnsUntilLost(planet, settings.amorphousTurns);
+            if (!lostIn) return null;
+            const change = game.predictNextTurn(planet).clans - planet.clans;
+            return planet.clans + " clans, population change " + change + " per turn (as the client shows): no clans left in " +
+                turnsText(lostIn) + ".";
         },
     };
 
@@ -754,7 +776,7 @@
             "<label class='tc-num'>P1 colonist happiness below <input type='number' min='0' max='100' data-setting='colonistHappinessMin' value='" + settings.colonistHappinessMin + "'></label>" +
             "<label class='tc-num'>P2 native happiness below <input type='number' min='0' max='100' data-setting='nativeHappinessMin' value='" + settings.nativeHappinessMin + "'></label>" +
             "<label class='tc-num'>P3 native happiness at least <input type='number' min='0' max='100' data-setting='nativeUntaxedHappiness' value='" + settings.nativeUntaxedHappiness + "'></label>" +
-            "<label class='tc-num'>P7 turns ahead <input type='number' min='1' max='20' data-setting='amorphousTurns' value='" + settings.amorphousTurns + "'></label>" +
+            "<label class='tc-num'>P7 / S11 turns ahead <input type='number' min='1' max='20' data-setting='amorphousTurns' value='" + settings.amorphousTurns + "'></label>" +
             "<button id='tc-defaults'>Reset to defaults</button>";
         box.innerHTML = html;
     }

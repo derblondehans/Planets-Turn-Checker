@@ -68,14 +68,14 @@ when there are errors*). Un-marking a turn as ready is never checked.
 | S6 | Hint | A ship has no destination and the mission Explore. Not repeated for ships S5 lists, and not for a Merlin with the friendly code `alm`, `ald` or `alt` (any case). |
 | S8 | Error | A ship with the friendly code `mkt`, `lfm` (lower case) or `HYP` (upper case), in exactly this spelling, is at a planet with a starbase that is not yours. |
 | S9 | Hint | A ship has clans on board at an unowned planet (natives allowed) and drops none, and no other own ship drops clans there this turn. Dropping forgotten? Moving ships are listed too: the host drops cargo before the ships move. |
-| S10 | Error | The clans dropped on an unowned planet this turn do not survive the first host run, so the planet is lost again. For example 5 clans or fewer on a planet with amorphous natives. |
-| S11 | Hint | Some of the clans dropped on an unowned planet die: the planet's temperature supports fewer clans (10% of the excess die per turn), or amorphous natives eat 5 clans per turn. |
+| S10 | Error | The clans dropped on an unowned planet this turn do not survive the first host run, so the planet is lost again. For example, too few clans on a planet with amorphous natives. |
+| S11 | Hint | Clans dropped on an unowned planet die from the climate in the first host run (the planet's temperature supports fewer clans). Or the planet has amorphous natives, and the new colony has no clans left within the next turns (default 5), because growth does not make up for the eaten clans. |
 | P1 | Error | Colonist happiness falls this turn and ends below the threshold (default 40). |
 | P2 | Error | Native happiness falls this turn and ends below the threshold (default 40). |
 | P3 | Hint | Natives pay 0% tax although their happiness is at the threshold (default 100) or above. Amorphous natives and planets with native auto-tax are skipped. |
 | P5 | Error | A planet has the friendly code `bum` or `dmp` (any case) and had the same code in the previous turn. |
 | P6 | Hint | A planet you captured from another player still has the friendly code it had when you took it over (exact spelling). The former owner knows that code. Listed every turn until you change the code. |
-| P7 | Hint | A planet with amorphous natives has no clans left within the next turns (default 5). Amorphous natives eat 5 clans per turn. |
+| P7 | Hint | A planet with amorphous natives has no clans left within the next turns (default 5), because growth does not make up for the eaten clans. Not listed while the population holds or grows. |
 | B1 | Error | A ship has the friendly code `cln` (any case) at an own starbase, and the planet lacks the duranium, tritanium or molybdenum to clone it. |
 
 Happiness changes use the client's own formulas (`colonistTaxChange`,
@@ -84,21 +84,25 @@ client's `getFuelUsage` for every leg of the route.
 
 ### How S10, S11 and P7 count the clans
 
-They follow the host's order in one host run: the clans are dropped before the
-ships move, then the population grows, then overpopulated clans die, then
-amorphous natives eat.
+They use the client's own population prediction (`vgap.pred.nextTurnPlanet`):
+the same population change the planet screen shows. It covers growth, clans
+that die from overpopulation (climate), and the clans amorphous natives eat.
+Growth works against the eaten clans, so a planet is only listed if it really
+loses all its clans.
 
-- **Climate:** the clans the planet supports come from the client's
-  `maxClansForClimate`, as if you owned the planet (your race and advantages
-  included). Of the clans above that, 10% die per turn. Supplies on the planet
-  feed some of them.
-- **Amorphous natives** eat 5 clans per turn, never more.
-- If no clans are left, the planet is lost.
+- **S10 and S11** look at the planet as it is right after the drop: your new
+  colony with the dropped clans and supplies, at tax 0. The host drops clans
+  before the ships move.
+- **S11** also lists clans that die from the climate in the first host run,
+  even if the colony survives. The number the planet supports comes from the
+  client's `maxClansForClimate`, as if you owned the planet (your race and
+  advantages included).
+- **P7 and S11** repeat the prediction for each turn ahead, with taxes as they
+  are now. Change the number of turns under **Settings** (*P7 / S11 turns ahead*,
+  1 to 20; it applies to both).
 
-This is an estimate. S10 and S11 look at the first host run only and do not
-count growth. P7 repeats the host run for each turn ahead, with taxes and
-happiness as they are now. Change the number of turns under **Settings**
-(*P7 turns ahead*, 1 to 20).
+This is an estimate: tax changes, other ships and events in later turns are
+not known.
 
 ### How P5 knows the previous turn
 

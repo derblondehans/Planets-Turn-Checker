@@ -13,11 +13,13 @@ and this project uses [Semantic Versioning](https://semver.org/).
   ([#1](https://github.com/derblondehans/Planets-Turn-Checker/issues/1)).
 - Check S10 (error): the clans dropped on an unowned planet do not survive the
   first host run, and the planet is lost again (#1).
-- Check S11 (hint): some dropped clans die, because the planet's temperature
-  supports fewer clans or because amorphous natives eat 5 clans per turn (#1).
+- Check S11 (hint): dropped clans die from the climate in the first host run,
+  or, with amorphous natives, the new colony has no clans left within the next
+  turns (#1).
 - Planet check P7 (hint): a planet with amorphous natives has no clans left
-  within the next turns (default 5, set under Settings). Amorphous natives eat
-  5 clans per turn.
+  within the next turns (default 5, set under Settings).
+- S10, S11 and P7 use the client's population prediction, the same change the
+  planet screen shows. Growth that makes up for the eaten clans is no finding.
 
 ## [0.6.1] - 2026-12-10
 
