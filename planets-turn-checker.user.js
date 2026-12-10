@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         planets.nu Turn Checker
 // @namespace    planets-turn-checker
-// @version      0.6.0
+// @version      0.6.1
 // @description  Checks your planets.nu turn for common manual mistakes. Nothing is changed or sent to the game.
 // @license      Apache-2.0
 // @match        https://planets.nu/*
@@ -631,13 +631,13 @@
     }
 
     // ---------- shared button bar ----------
-    // The planets.nu userscripts Minefields, MS calc, Check turn and Turn
-    // tasks share one button bar at the bottom left of the map. Each script
-    // carries this same code and works on its own: the first script that
-    // starts creates the bar, the others add their button to it. The buttons
-    // are sorted by their order number, whichever script starts first:
-    // Minefields 10, MS calc 20, Check turn 30, Turn tasks 40.
-    // Change this block only in all four scripts at once, so it stays the same.
+    // The planets.nu userscripts Minefields, MS calc, Check turn, Turn tasks
+    // and Send Info share one button bar at the bottom left of the map. Each
+    // script carries this same code and works on its own: the first script
+    // that starts creates the bar, the others add their button to it. The
+    // buttons are sorted by their order number, whichever script starts first:
+    // Minefields 10, MS calc 20, Check turn 30, Turn tasks 40, Send Info 50.
+    // Change this block only in all five scripts at once, so it stays the same.
 
     const BUTTON_BAR_ID = "planets-addon-bar";
 
@@ -677,6 +677,29 @@
         document.addEventListener(PANEL_OPEN_EVENT, (e) => {
             if (e.detail && e.detail.id !== panelElement.id && panelElement.style.display === "block") close();
         });
+    }
+
+    // The client has no plugin hook for leaving a game (End Turn or Exit): it
+    // removes the game and shows the account page. The first script wraps
+    // vgap.continueExiting once and sends this event; each script then hides
+    // its own button and panel.
+    const GAME_EXIT_EVENT = "planets-addon-game-exit";
+
+    // Calls callback() when the player leaves the game.
+    function onGameExit(callback) {
+        document.addEventListener(GAME_EXIT_EVENT, callback);
+        if (typeof vgap === "undefined" || !vgap || typeof vgap.continueExiting !== "function") return;
+        if (vgap.continueExiting.planetsAddonWrapped) return;
+        const original = vgap.continueExiting;
+        const wrapped = function (...args) {
+            try {
+                return original.apply(this, args);
+            } finally {
+                document.dispatchEvent(new CustomEvent(GAME_EXIT_EVENT));
+            }
+        };
+        wrapped.planetsAddonWrapped = true;
+        vgap.continueExiting = wrapped;
     }
 
     function createPanel() {
@@ -874,17 +897,21 @@
             recordCodes();
         };
 
+        // On the dashboard and after leaving the game
+        const hideAddon = () => {
+            toggle.style.display = "none";
+            panel.style.display = "none";
+        };
+
         game.registerPlugin({
             processload: onGameShown,
             loadmap: onGameShown,
             showmap: onGameShown,
             draw: recordCodesThrottled,
             loadplanet: recordCodesThrottled,
-            showdashboard: () => {
-                toggle.style.display = "none";
-                panel.style.display = "none";
-            },
+            showdashboard: hideAddon,
         }, PLUGIN_NAME);
+        onGameExit(hideAddon);
 
         // The script may start after a game is already open.
         onGameShown();

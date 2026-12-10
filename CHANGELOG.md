@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-10
+
+### Fixed
+
+- Leaving a game (End Turn or Exit) now hides the button and the panel. Before,
+  they stayed on the account page with the game list
+  ([Planets-Turn-Checker#2](https://github.com/derblondehans/Planets-Turn-Checker/issues/2)). This applies to all scripts of the
+  shared button bar.
+
 ## [0.6.0] - 2026-12-05
 
 ### Changed
@@ -79,6 +88,7 @@ Never published on its own; its changes are part of 0.2.0.
 - Settings: each check on or off, thresholds, stored in `localStorage`.
 - Compatibility check of the planets.nu client parts the script uses.
 
+[0.6.1]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/derblondehans/Planets-Turn-Checker/compare/v0.3.0...v0.4.0

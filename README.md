@@ -16,10 +16,10 @@ Desktop interface only.
 
 ### Shared button bar
 
-The planets.nu userscripts Minefields, MS calc, Check turn and Turn tasks share
-one button bar at the bottom left of the map, in this order. Each script works
-on its own: whichever starts first creates the bar, the others add their
-buttons to it. If you use several of them, update all of them to a version with
+The planets.nu userscripts Minefields, MS calc, Check turn, Turn tasks and
+Send Info share one button bar at the bottom left of the map, in this order.
+Each script works on its own: whichever starts first creates the bar, the
+others add their buttons to it. If you use several of them, update all of them to a version with
 the bar (Minefields 0.7.0, MS calc 0.4.0, Check turn 0.4.0, Turn tasks 0.2.0 or
 later). An older version still puts its button at a fixed position and may
 cover another one.
@@ -27,6 +27,10 @@ cover another one.
 Only one of their panels is open at a time: opening one closes the others
 (from Minefields 0.8.0, MS calc 0.5.0, Check turn 0.5.0 and Turn tasks 0.3.0
 on).
+
+When you leave a game (End Turn or Exit), the buttons and panels are hidden
+(from Minefields 0.8.1, MS calc 0.5.1, Check turn 0.6.1, Turn tasks 0.3.1 and
+Send Info 0.1.1 on).
 
 ## Use
 
